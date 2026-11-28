@@ -637,6 +637,13 @@ See [Encryption](../guides/08-encryption.md) for provider and key-management set
 
 Automatic commits require a separate policy; enabling memory extraction does not make sessions commit automatically. See `memory.session_auto_commit` in [Configuration](../guides/01-configuration.md) and the [Sessions API](../api/05-sessions.md). For template loading order and when changes take effect, see the [Prompt Guide](../guides/10-prompt-guide.md).
 
+### `semantic`
+
+`max_file_summary_input_tokens` caps the estimated input tokens in ordinary text file
+summaries, including the rendered prompt template. Set it below the served model's
+context window by reserving space for completion tokens and provider overhead. The
+default `0` keeps the character limit alone. The stored resource is unchanged.
+
 ## Parser Settings
 
 Parsers live under `parsers`:

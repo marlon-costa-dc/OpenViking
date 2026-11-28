@@ -76,6 +76,7 @@ async def test_manual_memory_batching_100_files(monkeypatch):
     mock_config.vlm = mock_vlm
     mock_config.language_fallback = "zh-CN"
     mock_config.semantic.max_file_content_chars = 30000
+    mock_config.semantic.max_file_summary_input_tokens = 0
     mock_config.semantic.max_skeleton_chars = 5000
     mock_config.semantic.max_overview_prompt_chars = 60000
     mock_config.semantic.overview_batch_size = 50

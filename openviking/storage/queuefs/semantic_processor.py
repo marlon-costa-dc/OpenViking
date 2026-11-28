@@ -76,6 +76,7 @@ from openviking.telemetry import (
 from openviking.telemetry.span_models import create_root_span_attributes
 from openviking.utils.circuit_breaker import CircuitBreaker, CircuitBreakerOpen
 from openviking.utils.ingest_options import IngestOptions
+from openviking.utils.token_estimation import estimate_text_tokens, truncate_text_to_token_budget
 from openviking_cli.session.user_id import UserIdentifier
 from openviking_cli.utils import VikingURI
 from openviking_cli.utils.config import get_openviking_config
@@ -1428,6 +1429,16 @@ class SemanticProcessor(DequeueHandlerBase):
                 "output_language": output_language,
             }
         prompt = render_prompt(prompt_id, prompt_variables)
+        input_budget = config.semantic.max_file_summary_input_tokens
+        if live_context is None and input_budget and estimate_text_tokens(prompt) > input_budget:
+            prompt_variables["content"] = ""
+            overhead = estimate_text_tokens(render_prompt(prompt_id, prompt_variables))
+            if overhead > input_budget:
+                raise ValueError("File summary template exceeds its configured input token budget")
+            prompt_variables["content"] = truncate_text_to_token_budget(
+                content, input_budget - overhead
+            )
+            prompt = render_prompt(prompt_id, prompt_variables)
 
         async with llm_sem:
             with bind_telemetry_stage("semantic_execute"):

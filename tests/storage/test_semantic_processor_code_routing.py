@@ -14,12 +14,14 @@ from openviking.parse.parsers.constants import (
 )
 from openviking.parse.parsers.media.utils import get_media_type
 from openviking.storage.queuefs.semantic_processor import SemanticProcessor
+from openviking.utils.token_estimation import estimate_text_tokens
 
 
 def _config(vlm_available: bool = True):
     config = MagicMock()
     config.output_language_override = ""
     config.semantic.max_file_content_chars = 10000
+    config.semantic.max_file_summary_input_tokens = 0
     config.semantic.max_skeleton_chars = 10000
     config.vlm.is_available.return_value = vlm_available
     config.vlm.get_completion_async = AsyncMock(return_value="LLM summary")
@@ -33,6 +35,33 @@ class _TestVLMResolver:
     async def get_vlm(self, account_id):
         del account_id
         return self._vlm
+
+
+@pytest.mark.asyncio
+async def test_document_summary_fits_the_configured_prompt_budget():
+    config = _config()
+    config.semantic.max_file_summary_input_tokens = 512
+    content = "StartMarker\n" + "projeto e integração atual\n" * 220 + "EndMarker"
+    fs = MagicMock()
+    fs.read_file = AsyncMock(return_value=content)
+
+    with (
+        patch(
+            "openviking.storage.queuefs.semantic_processor.get_openviking_config",
+            return_value=config,
+        ),
+        patch("openviking.storage.queuefs.semantic_processor.get_viking_fs", return_value=fs),
+    ):
+        processor = SemanticProcessor(vlm_resolver=_TestVLMResolver(config.vlm))
+        result = await processor._generate_text_summary(
+            "viking://resources/sample.md", "sample.md", asyncio.Semaphore(1)
+        )
+
+    prompt = config.vlm.get_completion_async.await_args.args[0]
+    assert result["summary"] == "LLM summary"
+    assert estimate_text_tokens(prompt) <= 512
+    assert "StartMarker" in prompt and "EndMarker" in prompt
+    assert content not in prompt
 
 
 async def _generate(extraction=None, vlm_available=True):

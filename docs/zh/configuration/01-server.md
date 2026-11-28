@@ -613,6 +613,10 @@ Provider 和密钥管理配置见[加密指南](../guides/08-encryption.md)。
 
 自动提交还需要单独设置策略：记忆抽取开关不会让会话自动提交。详见[配置指南](../guides/01-configuration.md)的 `memory.session_auto_commit` 和[会话 API](../api/05-sessions.md)。模板目录的加载顺序和生效方式见 [Prompt 指南](../guides/10-prompt-guide.md)。
 
+### `semantic`
+
+`max_file_summary_input_tokens` 限制普通文本文件摘要提示词的估算输入 token 数，包含渲染后的模板。配置时应从模型上下文窗口中预留输出 token 和服务端开销。默认值 `0` 表示只使用字符上限。此设置不会修改已存储的资源内容。
+
 ## 解析器配置
 
 解析器放在 `parsers` 下：
