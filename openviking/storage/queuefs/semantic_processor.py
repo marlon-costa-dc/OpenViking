@@ -1432,13 +1432,22 @@ class SemanticProcessor(DequeueHandlerBase):
         input_budget = config.semantic.max_file_summary_input_tokens
         if live_context is None and input_budget and estimate_text_tokens(prompt) > input_budget:
             prompt_variables["content"] = ""
-            overhead = estimate_text_tokens(render_prompt(prompt_id, prompt_variables))
-            if overhead > input_budget:
-                raise ValueError("File summary template exceeds its configured input token budget")
-            prompt_variables["content"] = truncate_text_to_token_budget(
-                content, input_budget - overhead
-            )
             prompt = render_prompt(prompt_id, prompt_variables)
+            if estimate_text_tokens(prompt) > input_budget:
+                raise ValueError("File summary template exceeds its configured input token budget")
+            # Overrides may repeat content or add text conditionally. Keep only
+            # rendered candidates whose complete prompt fits the budget.
+            low, high = 0, estimate_text_tokens(content) - 1
+            while low < high:
+                candidate_budget = (low + high + 1) // 2
+                prompt_variables["content"] = truncate_text_to_token_budget(
+                    content, candidate_budget
+                )
+                candidate = render_prompt(prompt_id, prompt_variables)
+                if estimate_text_tokens(candidate) <= input_budget:
+                    low, prompt = candidate_budget, candidate
+                else:
+                    high = candidate_budget - 1
 
         async with llm_sem:
             with bind_telemetry_stage("semantic_execute"):

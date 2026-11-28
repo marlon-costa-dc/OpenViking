@@ -13,6 +13,7 @@ from openviking.parse.parsers.constants import (
     FILE_TYPE_OTHER,
 )
 from openviking.parse.parsers.media.utils import get_media_type
+from openviking.prompts.manager import PromptManager
 from openviking.storage.queuefs.semantic_processor import SemanticProcessor
 from openviking.utils.token_estimation import estimate_text_tokens
 
@@ -38,7 +39,29 @@ class _TestVLMResolver:
 
 
 @pytest.mark.asyncio
-async def test_document_summary_fits_the_configured_prompt_budget():
+@pytest.mark.parametrize("override", [False, True], ids=["bundled", "repeated-content"])
+async def test_document_summary_fits_the_configured_prompt_budget(tmp_path, monkeypatch, override):
+    if override:
+        template_dir = tmp_path / "semantic"
+        template_dir.mkdir()
+        (template_dir / "document_summary.yaml").write_text(
+            "metadata:\n"
+            "  id: semantic.document_summary\n"
+            "  name: Repeated content\n"
+            "  description: Summarize repeated input\n"
+            "  version: '1'\n"
+            "  language: en\n"
+            "  category: semantic\n"
+            "template: |\n"
+            "  {{ file_name }}\n"
+            "  {{ content }}\n"
+            "  {{ content }}\n",
+            encoding="utf-8",
+        )
+        monkeypatch.setattr(
+            "openviking.storage.queuefs.semantic_processor.render_prompt",
+            PromptManager(templates_dir=tmp_path).render,
+        )
     config = _config()
     config.semantic.max_file_summary_input_tokens = 512
     content = "StartMarker\n" + "projeto e integração atual\n" * 220 + "EndMarker"
