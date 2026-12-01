@@ -189,9 +189,10 @@ by default both run. `OV_TEST_GATEWAY_CHART` can point to the chart in a
 separate integration checkout. The image must include the
 Redis gateway changes; the overlay helper copies the gateway package and every
 changed Python dependency under `openviking/` and `openviking_cli/` relative to
-the supplied release tag. Files are staged into one image layer so a large source
-delta does not exhaust the container filesystem's layer limit. It does not rebuild
-native extensions or Studio.
+the supplied release tag. Files are staged into at most three package layers so a
+large source delta does not exhaust the container filesystem's layer limit. The
+staged context preserves the repository's `.dockerignore` for Docker to apply at
+the original relative paths. It does not rebuild native extensions or Studio.
 
 | Scenario | Standalone | Cluster |
 | --- | --- | --- |

@@ -31,6 +31,8 @@ class BuildOverlayTest(unittest.TestCase):
                 target.write_bytes(content)
             (root / "openviking/unchanged.py").write_text("UNCHANGED = True\n")
             (root / "openviking/notes.md").write_text("Not a Python dependency\n")
+            dockerignore = b"__pycache__\n*.py[cod]\n*.log\nopenviking/local.tmp\n"
+            (root / ".dockerignore").write_bytes(dockerignore)
 
             def inspect_build(command, *, check):
                 self.assertTrue(check)
@@ -39,9 +41,10 @@ class BuildOverlayTest(unittest.TestCase):
                 self.assertLessEqual(len(copies), 3)
                 context = Path(command[-1])
                 for name, content in {**sources, **gateway}.items():
-                    self.assertEqual((context / "overlay" / name).read_bytes(), content)
-                self.assertFalse((context / "overlay/openviking/unchanged.py").exists())
-                self.assertFalse((context / "overlay/openviking/notes.md").exists())
+                    self.assertEqual((context / name).read_bytes(), content)
+                self.assertFalse((context / "openviking/unchanged.py").exists())
+                self.assertFalse((context / "openviking/notes.md").exists())
+                self.assertEqual((context / ".dockerignore").read_bytes(), dockerignore)
                 return subprocess.CompletedProcess(command, 0)
 
             changed = "\n".join([*sources, "openviking/notes.md"])

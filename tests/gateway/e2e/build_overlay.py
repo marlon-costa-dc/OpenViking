@@ -31,7 +31,10 @@ def main():
         text=True,
     ).splitlines()
     site = "/app/.venv/lib/python3.13/site-packages/"
-    lines = [f"FROM {args.base}", f"COPY overlay/ {site}"]
+    lines = [f"FROM {args.base}", f"COPY openviking_gateway/ {site}openviking_gateway/"]
+    for package in ("openviking", "openviking_cli"):
+        if any(name.startswith(package + "/") and name.endswith(".py") for name in files):
+            lines.append(f"COPY {package}/ {site}{package}/")
     lines.append(
         'RUN python -I -c "import redis; from openviking_gateway.config import GatewayConfig; '
         "assert 'storage' in GatewayConfig.model_fields; "
@@ -47,6 +50,9 @@ def main():
                 target = overlay / name
                 target.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copy2(root / name, target)
+        dockerignore = root / ".dockerignore"
+        if dockerignore.is_file():
+            shutil.copy2(dockerignore, overlay / ".dockerignore")
         dockerfile = context / "Dockerfile"
         dockerfile.write_text("\n".join(lines) + "\n")
         subprocess.run(
@@ -59,7 +65,7 @@ def main():
                 args.tag,
                 "-f",
                 str(dockerfile),
-                str(context),
+                str(overlay),
             ],
             check=True,
         )
