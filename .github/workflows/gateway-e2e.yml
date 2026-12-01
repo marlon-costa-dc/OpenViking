@@ -4,6 +4,8 @@ on:
     paths:
       - ".github/workflows/gateway-e2e.yml"
       - "openviking_gateway/**"
+      - "openviking/**"
+      - "openviking_cli/**"
       - "tests/gateway/e2e/**"
       - "deploy/helm/openviking-gateway/**"
   schedule:
