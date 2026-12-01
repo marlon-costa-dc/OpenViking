@@ -188,12 +188,15 @@ kubectl. Set `OV_TEST_KIND_REDIS=standalone` or `cluster` to select one backend;
 by default both run. `OV_TEST_GATEWAY_CHART` can point to the chart in a
 separate integration checkout. The image must include the
 Redis gateway changes; the overlay helper copies the gateway package and every
-changed Python dependency under `openviking/` and `openviking_cli/` relative to
-the supplied release tag. Files are staged into at most three package layers so a
+changed source or data file under `openviking/` and `openviking_cli/` relative to
+the supplied release tag. It removes deleted files from all three packages before
+copying; renames remove the original path and copy the new path. Files are staged into
+at most three package layers so a
 large source delta does not exhaust the container filesystem's layer limit. The
 staged context preserves the repository's `.dockerignore` for Docker to apply at
-the original relative paths. It does not rebuild native extensions or Studio;
-third-party packages come from the selected release image.
+the original relative paths. Changes to native binaries are rejected and require
+a full image build. The overlay does not rebuild native extensions or Studio;
+unchanged native artifacts and third-party packages come from the selected release image.
 
 | Scenario | Standalone | Cluster |
 | --- | --- | --- |
@@ -224,7 +227,9 @@ produce either a logged `memory_store_failure` passthrough or a JSON HTTP 503
 `store_unavailable` with `Retry-After`; scenario 6 records the observed proportions.
 Scenario 5 adds 32 MiB of expiring test values to the 30 MiB Redis instance after
 the real request load: capture documents retain cursors rather than message bodies,
-so large requests alone do not guarantee eviction. Credential reconstruction is
+so large requests alone do not guarantee eviction. The permanent sorted set of
+idle commit deadlines must survive; obsolete delivery entries scored in milliseconds
+must be absent. Credential reconstruction is
 checked after the two-second process-local management cache expires. Scenario 7
 checks reconstruction after Redis restarts and that cache expires, regardless of
 the restart duration.

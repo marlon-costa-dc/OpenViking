@@ -246,7 +246,7 @@ def test_05_eviction_keeps_permanent_state_and_recovers_credentials(harness):
     pods = harness.pods()
     permanent = "ovgw:v1:m:{a-e2e}:o:policies:permanent"
     tombstone = "ovgw:v1:kd:{deleted-e2e}"
-    # Earlier versions queued deliveries here.
+    # The capture index schedules idle commits; it is permanent state.
     ready = "ovgw:v1:k:{cap}:ready"
     harness.redis("HSET", permanent, "v", '{"name":"permanent"}', "rev", 1)
     harness.redis("SET", tombstone, 1)
@@ -279,7 +279,10 @@ def test_05_eviction_keeps_permanent_state_and_recovers_credentials(harness):
     assert harness.redis("EXISTS", permanent) == "1"
     assert harness.redis("EXISTS", tombstone) == "1"
     assert harness.redis("TTL", permanent) == harness.redis("TTL", tombstone) == "-1"
-    assert harness.redis("EXISTS", ready) == "0"
+    assert harness.redis("TYPE", ready) == "zset"
+    assert harness.redis("TTL", ready) == "-1"
+    # Idle deadlines use epoch seconds; legacy delivery entries used milliseconds.
+    assert harness.redis("ZCOUNT", ready, "100000000000", "+inf") == "0"
     chat(harness, pods[1], "eviction-0", [{"role": "user", "content": "continue after eviction"}])
     harness.redis("CONFIG", "SET", "maxmemory", "96mb")
     # Recreate an evicted key after the process-local management cache expires.
