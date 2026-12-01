@@ -246,7 +246,7 @@ def test_05_eviction_keeps_permanent_state_and_recovers_credentials(harness):
     pods = harness.pods()
     permanent = "ovgw:v1:m:{a-e2e}:o:policies:permanent"
     tombstone = "ovgw:v1:kd:{deleted-e2e}"
-    # Earlier versions queued deliveries here.
+    # The capture index schedules idle commits; it is permanent state.
     ready = "ovgw:v1:k:{cap}:ready"
     harness.redis("HSET", permanent, "v", '{"name":"permanent"}', "rev", 1)
     harness.redis("SET", tombstone, 1)
@@ -263,6 +263,15 @@ def test_05_eviction_keeps_permanent_state_and_recovers_credentials(harness):
 
     with ThreadPoolExecutor(max_workers=12) as executor:
         list(executor.map(send, range(200)))
+    # Capture keeps cursors, not message bodies. Apply explicit expiring pressure
+    # so successful delivery cannot make this eviction scenario vacuous.
+    for number in range(64):
+        assert harness.redis(
+            "EVAL",
+            "return redis.call('SET', KEYS[1], string.rep('x', 512 * 1024), 'EX', 300)",
+            1,
+            f"ovgw:e2e:pressure:{number}",
+        ) == "OK"
     stats = dict(
         line.split(":", 1) for line in harness.redis("INFO", "stats").splitlines() if ":" in line
     )
@@ -270,14 +279,21 @@ def test_05_eviction_keeps_permanent_state_and_recovers_credentials(harness):
     assert harness.redis("EXISTS", permanent) == "1"
     assert harness.redis("EXISTS", tombstone) == "1"
     assert harness.redis("TTL", permanent) == harness.redis("TTL", tombstone) == "-1"
-    assert harness.redis("EXISTS", ready) == "0"
+    assert harness.redis("TYPE", ready) == "zset"
+    assert harness.redis("TTL", ready) == "-1"
+    # Idle deadlines use epoch seconds; legacy delivery entries used milliseconds.
+    assert harness.redis("ZCOUNT", ready, "100000000000", "+inf") == "0"
     chat(harness, pods[1], "eviction-0", [{"role": "user", "content": "continue after eviction"}])
     harness.redis("CONFIG", "SET", "maxmemory", "96mb")
+    # Recreate an evicted key after the process-local management cache expires.
+    time.sleep(2.2)
     history = [{"role": "user", "content": "saved before key deletion"}]
     history.append(chat(harness, pods[0], "credential-rebuild", history))
     _, capture = session_keys(harness, "credential-rebuild")
     saved = wait_for(lambda: (value := document(harness, capture)).get("delivered") and value)
-    for key in credential_keys(harness, "key-a"):
+    keys = credential_keys(harness, "key-a")
+    assert keys
+    for key in keys:
         harness.redis("DEL", key)
     # Past the gateway's two-second management cache.
     time.sleep(2.2)
@@ -382,6 +398,8 @@ def test_07_restart_without_aof_loses_capture_document_but_recreates_key(harness
     harness.kubectl("scale", "statefulset/redis", "--replicas=1")
     harness.kubectl("rollout", "status", "statefulset/redis", "--timeout=90s")
     assert harness.redis("DBSIZE") == "0"
+    # A fast restart can finish within the two-second management cache window.
+    time.sleep(2.2)
     chat(harness, pod, "fresh-after-restart", [{"role": "user", "content": "recreated credential"}])
     assert credential_keys(harness, "key-a") and not document(harness, capture)
     assert all(

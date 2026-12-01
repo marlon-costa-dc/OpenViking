@@ -1,5 +1,13 @@
 name: OpenViking Gateway kind acceptance
 on:
+  pull_request:
+    paths:
+      - ".github/workflows/gateway-e2e.yml"
+      - "openviking_gateway/**"
+      - "openviking/**"
+      - "openviking_cli/**"
+      - "tests/gateway/e2e/**"
+      - "deploy/helm/openviking-gateway/**"
   schedule:
     - cron: "17 2 * * *"
   workflow_dispatch:
@@ -40,15 +48,16 @@ jobs:
           node-version: "22"
       - name: Install test clients and kind
         run: |
+          mkdir -p "$RUNNER_TEMP/ovgw-tools" artifacts
           pip install pytest httpx openai==3.37.0 anthropic==2.2.0
           npm install --global @openai/codex@0.146.0
-          curl -fsSL https://kind.sigs.k8s.io/dl/v0.27.0/kind-linux-amd64 -o /usr/local/bin/kind
-          chmod +x /usr/local/bin/kind
-          mkdir -p artifacts
+          curl -fsSL https://kind.sigs.k8s.io/dl/v0.27.0/kind-linux-amd64 -o "$RUNNER_TEMP/ovgw-tools/kind"
+          chmod +x "$RUNNER_TEMP/ovgw-tools/kind"
+          echo "$RUNNER_TEMP/ovgw-tools" >> "$GITHUB_PATH"
       - name: Create dedicated three-node cluster
         run: kind create cluster --name ovgw-e2e --config tests/gateway/e2e/kind.yaml --kubeconfig "$OV_TEST_KIND_KUBECONFIG" --wait 120s
-      - name: Build source overlay for a manual run
-        if: github.event_name == 'workflow_dispatch' && inputs.overlay
+      - name: Build source overlay for a pull request or manual run
+        if: github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && inputs.overlay)
         env:
           BASE_REF: ${{ inputs.base_ref }}
         run: |

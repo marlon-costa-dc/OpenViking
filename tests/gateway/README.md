@@ -188,8 +188,15 @@ kubectl. Set `OV_TEST_KIND_REDIS=standalone` or `cluster` to select one backend;
 by default both run. `OV_TEST_GATEWAY_CHART` can point to the chart in a
 separate integration checkout. The image must include the
 Redis gateway changes; the overlay helper copies the gateway package and every
-changed Python dependency under `openviking/` and `openviking_cli/` relative to
-the supplied release tag. It does not rebuild native extensions or Studio.
+changed source or data file under `openviking/` and `openviking_cli/` relative to
+the supplied release tag. It removes deleted files from all three packages before
+copying; renames remove the original path and copy the new path. Files are staged into
+at most three package layers so a
+large source delta does not exhaust the container filesystem's layer limit. The
+staged context preserves the repository's `.dockerignore` for Docker to apply at
+the original relative paths. Changes to native binaries are rejected and require
+a full image build. The overlay does not rebuild native extensions or Studio;
+unchanged native artifacts and third-party packages come from the selected release image.
 
 | Scenario | Standalone | Cluster |
 | --- | --- | --- |
@@ -218,6 +225,14 @@ and client completion markers. Missing SDKs, incomplete streams, and failed
 infrastructure are failures when the suite is opted in. A Redis outage may
 produce either a logged `memory_store_failure` passthrough or a JSON HTTP 503
 `store_unavailable` with `Retry-After`; scenario 6 records the observed proportions.
+Scenario 5 adds 32 MiB of expiring test values to the 30 MiB Redis instance after
+the real request load: capture documents retain cursors rather than message bodies,
+so large requests alone do not guarantee eviction. The permanent sorted set of
+idle commit deadlines must survive; obsolete delivery entries scored in milliseconds
+must be absent. Credential reconstruction is
+checked after the two-second process-local management cache expires. Scenario 7
+checks reconstruction after Redis restarts and that cache expires, regardless of
+the restart duration.
 Scenario 7 asserts that a turn is in OpenViking before Redis, without persistence, loses
 the capture document that points to it.
 
@@ -230,8 +245,12 @@ profile keeps the 600-second `idle_seconds`, so other scenarios see no idle comm
 scenarios 2, 18 and 19 set shorter values per conversation with `X-OpenViking-Context`.
 
 The `gateway-e2e.yml` workflow runs nightly against `ghcr.io/volcengine/openviking:main`.
-Manual dispatch can build the selected ref over a release image. Both paths
-upload pytest results, per-scenario logs, and kind logs, then delete the cluster.
+Pull requests changing the gateway, its shared `openviking` or `openviking_cli`
+Python packages, its chart, this acceptance suite, or the workflow build the
+checked-out source over a release image using the same overlay helper. Manual
+dispatch can also build the selected ref. These paths upload pytest results,
+per-scenario logs, and kind logs. Each scenario's fixture removes its own namespace;
+the CI job uses a dedicated cluster.
 Cloud Redis failover, TLS, and real OV/model providers remain separate acceptance
 checks. For a cgroup-v1 development host, use a local copy of `kind.yaml` with
 `KubeletConfiguration.cgroupDriver: cgroupfs` and containerd's
