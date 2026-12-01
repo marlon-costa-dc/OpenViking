@@ -1,6 +1,7 @@
 """Build a release image with the gateway and changed pure-Python dependencies."""
 
 import argparse
+import shutil
 import subprocess
 import tempfile
 from pathlib import Path
@@ -30,19 +31,24 @@ def main():
         text=True,
     ).splitlines()
     site = "/app/.venv/lib/python3.13/site-packages/"
-    lines = [f"FROM {args.base}", f"COPY openviking_gateway/ {site}openviking_gateway/"]
-    for name in files:
-        if name.endswith(".py"):
-            lines.append(f"COPY {name} {site}{name}")
+    lines = [f"FROM {args.base}", f"COPY overlay/ {site}"]
     lines.append(
         'RUN python -I -c "import redis; from openviking_gateway.config import GatewayConfig; '
         "assert 'storage' in GatewayConfig.model_fields; "
         "from pathlib import Path; import openviking_gateway; "
         "assert list((Path(openviking_gateway.__file__).parent / 'lua').glob('*.lua'))\""
     )
-    with tempfile.NamedTemporaryFile(mode="w", suffix=".Dockerfile") as dockerfile:
-        dockerfile.write("\n".join(lines) + "\n")
-        dockerfile.flush()
+    with tempfile.TemporaryDirectory(prefix="ovgw-overlay-") as directory:
+        context = Path(directory)
+        overlay = context / "overlay"
+        shutil.copytree(root / "openviking_gateway", overlay / "openviking_gateway")
+        for name in files:
+            if name.endswith(".py"):
+                target = overlay / name
+                target.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(root / name, target)
+        dockerfile = context / "Dockerfile"
+        dockerfile.write_text("\n".join(lines) + "\n")
         subprocess.run(
             [
                 "docker",
@@ -52,8 +58,8 @@ def main():
                 "-t",
                 args.tag,
                 "-f",
-                dockerfile.name,
-                str(root),
+                str(dockerfile),
+                str(context),
             ],
             check=True,
         )
