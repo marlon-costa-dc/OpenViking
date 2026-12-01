@@ -698,6 +698,9 @@ class SemanticConfig:
     max_file_content_chars: int = 30000
     """Maximum characters of file content sent to LLM for summary generation."""
 
+    max_file_summary_input_tokens: int = 0
+    """Estimated text summary prompt budget, after reserving completion tokens. Zero disables it."""
+
     max_skeleton_chars: int = 12000
     """Maximum characters of code skeleton used for embedding (~3000 tokens)."""
 
@@ -727,6 +730,8 @@ class SemanticConfig:
     """Legacy setting retained for configuration compatibility; unused by memory vectorization."""
 
     def __post_init__(self):
+        if self.max_file_summary_input_tokens < 0:
+            raise ValueError("max_file_summary_input_tokens must be non-negative")
         if self.overview_sample_limit <= 0:
             raise ValueError("overview_sample_limit must be positive")
         if not 0 < self.freshness_refresh_ratio <= 1:

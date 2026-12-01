@@ -13,13 +13,16 @@ from openviking.parse.parsers.constants import (
     FILE_TYPE_OTHER,
 )
 from openviking.parse.parsers.media.utils import get_media_type
+from openviking.prompts.manager import PromptManager
 from openviking.storage.queuefs.semantic_processor import SemanticProcessor
+from openviking.utils.token_estimation import estimate_text_tokens
 
 
 def _config(vlm_available: bool = True):
     config = MagicMock()
     config.output_language_override = ""
     config.semantic.max_file_content_chars = 10000
+    config.semantic.max_file_summary_input_tokens = 0
     config.semantic.max_skeleton_chars = 10000
     config.vlm.is_available.return_value = vlm_available
     config.vlm.get_completion_async = AsyncMock(return_value="LLM summary")
@@ -33,6 +36,55 @@ class _TestVLMResolver:
     async def get_vlm(self, account_id):
         del account_id
         return self._vlm
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("override", [False, True], ids=["bundled", "repeated-content"])
+async def test_document_summary_fits_the_configured_prompt_budget(tmp_path, monkeypatch, override):
+    if override:
+        template_dir = tmp_path / "semantic"
+        template_dir.mkdir()
+        (template_dir / "document_summary.yaml").write_text(
+            "metadata:\n"
+            "  id: semantic.document_summary\n"
+            "  name: Repeated content\n"
+            "  description: Summarize repeated input\n"
+            "  version: '1'\n"
+            "  language: en\n"
+            "  category: semantic\n"
+            "template: |\n"
+            "  {{ file_name }}\n"
+            "  {{ content }}\n"
+            "  {{ content }}\n",
+            encoding="utf-8",
+        )
+        monkeypatch.setattr(
+            "openviking.storage.queuefs.semantic_processor.render_prompt",
+            PromptManager(templates_dir=tmp_path).render,
+        )
+    config = _config()
+    config.semantic.max_file_summary_input_tokens = 512
+    content = "StartMarker\n" + "projeto e integração atual\n" * 220 + "EndMarker"
+    fs = MagicMock()
+    fs.read_file = AsyncMock(return_value=content)
+
+    with (
+        patch(
+            "openviking.storage.queuefs.semantic_processor.get_openviking_config",
+            return_value=config,
+        ),
+        patch("openviking.storage.queuefs.semantic_processor.get_viking_fs", return_value=fs),
+    ):
+        processor = SemanticProcessor(vlm_resolver=_TestVLMResolver(config.vlm))
+        result = await processor._generate_text_summary(
+            "viking://resources/sample.md", "sample.md", asyncio.Semaphore(1)
+        )
+
+    prompt = config.vlm.get_completion_async.await_args.args[0]
+    assert result["summary"] == "LLM summary"
+    assert estimate_text_tokens(prompt) <= 512
+    assert "StartMarker" in prompt and "EndMarker" in prompt
+    assert content not in prompt
 
 
 async def _generate(extraction=None, vlm_available=True):

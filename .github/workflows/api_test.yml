@@ -423,7 +423,11 @@ jobs:
           uv pip install -r requirements.txt
 
       - name: Run offline API contract regressions
-        run: uv run --no-sync python -m pytest -q --override-ini=addopts= tests/server/offline/
+        run: >-
+          uv run --no-sync python -m pytest -q --override-ini=addopts=
+          tests/server/offline/
+          tests/storage/test_semantic_processor_code_routing.py
+          tests/storage/test_semantic_processor_language.py
 
       - name: Create OpenViking config file (Unix)
         if: runner.os != 'Windows'

@@ -285,6 +285,7 @@ async def test_text_summary_passes_detected_content_language_to_model(
     monkeypatch.setattr(semantic_processor, "get_viking_fs", lambda: None)
     config = MagicMock(output_language_override="")
     config.semantic.max_file_content_chars = 10000
+    config.semantic.max_file_summary_input_tokens = 0
     monkeypatch.setattr(semantic_processor, "get_openviking_config", lambda: config)
     vlm = MagicMock()
     vlm.is_available.return_value = True
