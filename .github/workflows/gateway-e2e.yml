@@ -3,6 +3,9 @@ on:
   pull_request:
     paths:
       - ".github/workflows/gateway-e2e.yml"
+      - "openviking_gateway/**"
+      - "tests/gateway/e2e/**"
+      - "deploy/helm/openviking-gateway/**"
   schedule:
     - cron: "17 2 * * *"
   workflow_dispatch:
@@ -51,8 +54,8 @@ jobs:
           echo "$RUNNER_TEMP/ovgw-tools" >> "$GITHUB_PATH"
       - name: Create dedicated three-node cluster
         run: kind create cluster --name ovgw-e2e --config tests/gateway/e2e/kind.yaml --kubeconfig "$OV_TEST_KIND_KUBECONFIG" --wait 120s
-      - name: Build source overlay for a manual run
-        if: github.event_name == 'workflow_dispatch' && inputs.overlay
+      - name: Build source overlay for a pull request or manual run
+        if: github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && inputs.overlay)
         env:
           BASE_REF: ${{ inputs.base_ref }}
         run: |
