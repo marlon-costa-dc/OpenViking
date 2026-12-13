@@ -7,9 +7,6 @@ on:
         description: "application version for OpenViking"
         required: true
         type: string
-  push:
-    branches: [ main ]
-    tags: [ "v*.*.*" ]
 
 env:
   REGISTRY: ghcr.io
