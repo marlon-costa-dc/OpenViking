@@ -61,7 +61,7 @@ def test_producer_reuses_the_pr_wheel_build_with_only_intel_selected():
     assert workflow["concurrency"]["cancel-in-progress"] is False
     # PyYAML treats the YAML 1.1 word "on" as True.
     triggers = workflow[True]
-    assert set(triggers) == {"push", "schedule", "workflow_dispatch"}
+    assert set(triggers) == {"push", "workflow_dispatch"}
     assert triggers["push"]["branches"] == ["main"]
     patterns = triggers["push"]["paths"]
     for path in [
