@@ -8,8 +8,6 @@ on:
       - "openviking_cli/**"
       - "tests/gateway/e2e/**"
       - "deploy/helm/openviking-gateway/**"
-  schedule:
-    - cron: "17 2 * * *"
   workflow_dispatch:
     inputs:
       ref:
