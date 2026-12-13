@@ -7,25 +7,6 @@ on:
         description: 'Run the live-model intent smoke on Linux (requires model secrets)'
         type: boolean
         default: false
-  schedule:
-    - cron: '0 1,4,7,10,13 * * *'
-  pull_request:
-    branches:
-      - 'main'
-      - 'develop'
-    paths-ignore:
-      - 'docs/**'
-      - 'bot/docs/**'
-      - 'LICENSE'
-      - 'CONTRIBUTING.md'
-      - '**.png'
-      - '**.jpg'
-      - '**.jpeg'
-      - '**.gif'
-      - '**.svg'
-      - '.gitignore'
-      - '.editorconfig'
-      - 'vika/**'
   release:
     types: [published, prereleased]
 
