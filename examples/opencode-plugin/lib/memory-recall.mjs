@@ -58,7 +58,9 @@ export function createMemoryRecall({ config, sessionManager, notify = async () =
       sessionID: input.sessionID ?? output.message?.sessionID,
     }, output.parts)
     if (block && prependSyntheticRecallPart(input, output, block)) {
-      log("INFO", "recall", "Injected OpenViking context")
+      log("INFO", "recall", "Injected OpenViking context", { chars: block.length })
+    } else {
+      log(block ? "WARN" : "DEBUG", "recall", block ? "Recall block dropped before injection" : "No recall block to inject", block ? { chars: block.length } : {})
     }
   }
 
