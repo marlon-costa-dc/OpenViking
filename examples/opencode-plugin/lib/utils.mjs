@@ -5,9 +5,39 @@ import { createOvHttp } from "./shared/ov-http.mjs"
 
 let logFilePath = null
 
+// The log and the atomic-write temporaries are the plugin's growing state: one
+// JSONL line per event and one `*.tmp` per interrupted state save. Both are
+// bounded here, at the owner, so the data directory cannot grow without limit.
+const LOG_MAX_BYTES = 64 * 1024 * 1024
+const STALE_TEMPORARY_MS = 24 * 60 * 60 * 1000
+
+function rotateLargeLog(filePath) {
+  try {
+    if (fs.statSync(filePath).size < LOG_MAX_BYTES) return
+    fs.renameSync(filePath, `${filePath}.1`)
+  } catch (error) {
+    if (error?.code !== "ENOENT") process.stderr.write(`openviking log rotation failed: ${error?.message}\n`)
+  }
+}
+
+function pruneStaleTemporaries(dataDir) {
+  const now = Date.now()
+  for (const name of fs.readdirSync(dataDir)) {
+    if (!name.endsWith(".tmp")) continue
+    const file = path.join(dataDir, name)
+    try {
+      if (now - fs.statSync(file).mtimeMs > STALE_TEMPORARY_MS) fs.unlinkSync(file)
+    } catch (error) {
+      if (error?.code !== "ENOENT") process.stderr.write(`openviking temporary cleanup failed: ${error?.message}\n`)
+    }
+  }
+}
+
 export function initLogger(dataDir) {
   fs.mkdirSync(dataDir, { recursive: true })
   logFilePath = path.join(dataDir, "openviking-memory.log")
+  rotateLargeLog(logFilePath)
+  pruneStaleTemporaries(dataDir)
 }
 
 export function safeStringify(value) {
