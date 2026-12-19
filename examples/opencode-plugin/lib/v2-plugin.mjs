@@ -73,6 +73,7 @@ export async function startV2Plugin(ctx, runtime, { pluginRoot }) {
   }
 
   if (ctx?.session?.hook) {
+    const promptContext = new Map()
     await ctx.session.hook("prompt", async (event) => {
       try {
         await runtime.ready
@@ -81,6 +82,7 @@ export async function startV2Plugin(ctx, runtime, { pluginRoot }) {
           recall,
           sessionInject,
           recallEnabled: isRecallEnabled(config),
+          promptContext,
         })
       } catch (error) {
         logHookError("session.prompt", error)
@@ -90,7 +92,7 @@ export async function startV2Plugin(ctx, runtime, { pluginRoot }) {
     await ctx.session.hook("context", async (event) => {
       try {
         await runtime.ready
-        injectV2Context(event, repoContext)
+        injectV2Context(event, repoContext, promptContext)
       } catch (error) {
         logHookError("session.context", error)
       }
@@ -180,6 +182,7 @@ export async function prepareV2Prompt(event, {
   recall,
   sessionInject,
   recallEnabled,
+  promptContext,
 }) {
   const sessionID = event?.sessionID
   const messageID = event?.messageID
@@ -206,15 +209,21 @@ export async function prepareV2Prompt(event, {
 
   event.metadata = event.metadata && typeof event.metadata === "object" ? event.metadata : {}
   event.metadata[METADATA_KEY] = { context: blocks }
+  // The context hook may receive different message objects than the prompt
+  // event, so the blocks are also kept by message id in the plugin closure.
+  if (promptContext && messageID) promptContext.set(messageID, blocks)
 }
 
-export function injectV2Context(event, repoContext) {
+export function injectV2Context(event, repoContext, promptContext) {
   const repoPrompt = repoContext.getRepoSystemPrompt()
   if (repoPrompt) pushSystem(event, repoPrompt)
   if (!Array.isArray(event?.messages)) return
 
   for (const message of event.messages) {
-    const blocks = message?.metadata?.[METADATA_KEY]?.context
+    const fromMetadata = message?.metadata?.[METADATA_KEY]?.context
+    const fromClosure = message?.id && promptContext ? promptContext.get(message.id) : undefined
+    if (message?.id && promptContext) promptContext.delete(message.id)
+    const blocks = fromMetadata ?? fromClosure
     if (message?.role !== "user" || !Array.isArray(blocks) || blocks.length === 0) continue
     if (!Array.isArray(message.content)) message.content = []
     if (message.content.some((part) => part?.metadata?.[METADATA_KEY] === true)) continue

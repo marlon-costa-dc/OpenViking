@@ -297,3 +297,25 @@ test("a new plugin instance resumes from the stored capture cursor", async () =>
   assert.deepEqual(captured.map((event) => event.properties.info.id), ["msg_follow_up"])
   assert.equal(storage.size, 0)
 })
+
+test("prompt context reaches injection by message id when the host drops metadata", async () => {
+  const promptContext = new Map()
+  const event = {
+    sessionID: "ses_1",
+    messageID: "msg_map",
+    prompt: { text: "question" },
+  }
+  await prepareV2Prompt(event, {
+    directory: "/tmp/project",
+    recallEnabled: true,
+    promptContext,
+    sessionInject: { buildSessionContext: async () => undefined },
+    recall: { buildRelevantMemories: async () => "<openviking-context>map</openviking-context>" },
+  })
+  // The host may hand the context hook a message object that never received
+  // the prompt event's metadata; the closure keeps the blocks by message id.
+  const message = { id: "msg_map", role: "user", content: [{ type: "text", text: "question" }] }
+  const context = { system: [], messages: [message] }
+  injectV2Context(context, { getRepoSystemPrompt: () => null }, promptContext)
+  assert.match(message.content[0].text, /<openviking-context>map<\/openviking-context>/)
+})
