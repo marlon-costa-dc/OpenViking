@@ -543,6 +543,8 @@ export async function fetchAssembledContext(fetchJSON, cfg, query, options = {})
     usedTokens: stats.used_tokens || 0,
     tiers: stats.tier_counts || {},
     rewrite: stats.rewrite || "off",
+    renderedChars: String(result.rendered || "").length,
+    digestChars: String(result.digest || "").length,
   });
   return {
     rendered: String(result.rendered || "").trim(),
